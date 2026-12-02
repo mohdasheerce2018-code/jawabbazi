@@ -34,12 +34,14 @@ data class SetupUiState(
     val turnMode: TurnMode = TurnMode.PASS_STEAL,
     val stealBonusRule: StealBonusRule = StealBonusRule.FULL_POINTS,
     val language: AppLanguage = AppLanguage.HINGLISH,
-    val roundFormat: RoundFormat = RoundFormat.MIXED,
+    val roundFormat: RoundFormat = RoundFormat.TV_EPISODE_MIX,
     val selectedGroupIds: Set<Long> = emptySet(),
     val totalRounds: Int = 5,
+    val turnTimerSeconds: Int = 30, // 0 = Off, 15, 30, 45
     val enableDoubleFinalRound: Boolean = true,
-    val enableRapidFireFinale: Boolean = false,
+    val enableRapidFireFinale: Boolean = true,
     val availableQuestionCount: Int = 0,
+    val unplayedQuestionCount: Int = 0,
     val isLaunching: Boolean = false,
     val errorMessage: String? = null
 )
@@ -87,8 +89,9 @@ class SetupViewModel(
                     EditablePlayer(4, "Meera", 4)
                 ),
                 turnMode = TurnMode.PASS_STEAL,
-                roundFormat = RoundFormat.MIXED,
-                totalRounds = 5,
+                roundFormat = RoundFormat.TV_EPISODE_MIX,
+                totalRounds = 3,
+                turnTimerSeconds = 30,
                 enableDoubleFinalRound = true,
                 enableRapidFireFinale = true
             )
@@ -100,6 +103,7 @@ class SetupViewModel(
                 turnMode = TurnMode.SEQUENTIAL,
                 roundFormat = RoundFormat.TOP3,
                 totalRounds = 5,
+                turnTimerSeconds = 45,
                 enableDoubleFinalRound = true,
                 enableRapidFireFinale = true
             )
@@ -110,8 +114,9 @@ class SetupViewModel(
                     EditablePlayer(2, "Team Nawabs", 0)
                 ),
                 turnMode = TurnMode.PASS_STEAL,
-                roundFormat = RoundFormat.SURVEY,
-                totalRounds = 5,
+                roundFormat = RoundFormat.TV_EPISODE_MIX,
+                totalRounds = 3,
+                turnTimerSeconds = 30,
                 enableDoubleFinalRound = true,
                 enableRapidFireFinale = true
             )
@@ -206,8 +211,18 @@ class SetupViewModel(
     }
 
     fun setRoundFormat(format: RoundFormat) {
-        _uiState.update { it.copy(roundFormat = format) }
+        _uiState.update { state ->
+            state.copy(
+                roundFormat = format,
+                enableRapidFireFinale = if (format == RoundFormat.TV_EPISODE_MIX) true else state.enableRapidFireFinale,
+                enableDoubleFinalRound = if (format == RoundFormat.TV_EPISODE_MIX) true else state.enableDoubleFinalRound
+            )
+        }
         refreshAvailableCount()
+    }
+
+    fun setTurnTimerSeconds(seconds: Int) {
+        _uiState.update { it.copy(turnTimerSeconds = seconds) }
     }
 
     fun toggleGroupSelection(groupId: Long) {
@@ -245,12 +260,17 @@ class SetupViewModel(
     private fun refreshAvailableCount() {
         val current = _uiState.value
         viewModelScope.launch {
-            val count = repository.getMatchingQuestionsCount(
+            val availability = repository.getPoolAvailability(
                 groupIds = current.selectedGroupIds.toList(),
                 language = current.language,
                 roundFormat = current.roundFormat
             )
-            _uiState.update { it.copy(availableQuestionCount = count) }
+            _uiState.update {
+                it.copy(
+                    availableQuestionCount = availability.totalMatching,
+                    unplayedQuestionCount = availability.unplayedMatching
+                )
+            }
         }
     }
 
@@ -263,7 +283,7 @@ class SetupViewModel(
         }
         if (state.availableQuestionCount == 0) {
             _uiState.update {
-                it.copy(errorMessage = "No questions match the selected groups, format, and language. Try Mixed format or more groups.")
+                it.copy(errorMessage = "No questions match the selected groups, format, and language. Try TV Episode Mix or more groups.")
             }
             return
         }
@@ -278,6 +298,7 @@ class SetupViewModel(
                     language = state.language,
                     selectedGroupIds = state.selectedGroupIds.toList(),
                     totalRounds = state.totalRounds,
+                    turnTimerSeconds = state.turnTimerSeconds,
                     enableDoubleFinalRound = state.enableDoubleFinalRound,
                     enableRapidFireFinale = state.enableRapidFireFinale,
                     players = state.players.mapIndexed { idx, p ->

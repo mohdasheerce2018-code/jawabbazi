@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PackStudioFeedback(
@@ -83,6 +82,20 @@ class PackStudioViewModel(
         _exportedJson.value = null
     }
 
+    fun resetAllHistory() {
+        viewModelScope.launch {
+            repository.resetAllQuestionHistory()
+            _feedback.value = PackStudioFeedback("Question history reset. All questions are fresh again.")
+        }
+    }
+
+    fun resetGroupHistory(group: CategoryGroupEntity) {
+        viewModelScope.launch {
+            repository.resetGroupQuestionHistory(group.id)
+            _feedback.value = PackStudioFeedback("Reset play history for \"${group.name}\".")
+        }
+    }
+
     fun createGroup(name: String, description: String, iconKey: String) {
         if (name.trim().isEmpty()) {
             _feedback.value = PackStudioFeedback("Group name cannot be empty.", isError = true)
@@ -113,7 +126,7 @@ class PackStudioViewModel(
         promptText: String,
         directAnswer: String,
         basePoints: Int,
-        answers: List<Pair<String, Int>>
+        answers: List<Triple<String, Int, String>>
     ) {
         if (promptText.trim().isEmpty()) {
             _feedback.value = PackStudioFeedback("Question prompt is required.", isError = true)

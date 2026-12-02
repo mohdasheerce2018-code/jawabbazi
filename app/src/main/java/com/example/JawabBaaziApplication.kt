@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import com.example.audio.SoundEngine
+import com.example.audio.VoiceAnnouncer
 import com.example.data.local.AppPreferences
 import com.example.data.local.JawabBaaziDatabase
 import com.example.data.repository.JawabBaaziRepository
@@ -15,6 +16,7 @@ class AppContainer(application: Application) {
     private val preferences: AppPreferences = AppPreferences(application)
     val repository: JawabBaaziRepository = JawabBaaziRepository(database.dao(), preferences)
     val soundEngine: SoundEngine = SoundEngine()
+    val voiceAnnouncer: VoiceAnnouncer = VoiceAnnouncer(application)
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -25,8 +27,14 @@ class AppContainer(application: Application) {
         appScope.launch {
             repository.userSettings.collect { settings ->
                 soundEngine.isMuted = settings.isMuted
+                voiceAnnouncer.isEnabled = settings.isVoiceAnnouncerEnabled
             }
         }
+    }
+
+    fun release() {
+        soundEngine.release()
+        voiceAnnouncer.shutdown()
     }
 }
 
@@ -41,6 +49,6 @@ class JawabBaaziApplication : Application() {
 
     override fun onTerminate() {
         super.onTerminate()
-        container.soundEngine.release()
+        container.release()
     }
 }

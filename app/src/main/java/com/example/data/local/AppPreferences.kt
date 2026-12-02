@@ -15,6 +15,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class UserSettings(
     val isDarkTheme: Boolean = true,
     val isMuted: Boolean = false,
+    val isVoiceAnnouncerEnabled: Boolean = true,
     val preferredLanguage: AppLanguage = AppLanguage.HINGLISH
 )
 
@@ -22,6 +23,7 @@ class AppPreferences(private val context: Context) {
     private object Keys {
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
         val IS_MUTED = booleanPreferencesKey("is_muted")
+        val IS_VOICE_ANNOUNCER_ENABLED = booleanPreferencesKey("is_voice_announcer_enabled")
         val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
     }
 
@@ -29,6 +31,7 @@ class AppPreferences(private val context: Context) {
         UserSettings(
             isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true,
             isMuted = prefs[Keys.IS_MUTED] ?: false,
+            isVoiceAnnouncerEnabled = prefs[Keys.IS_VOICE_ANNOUNCER_ENABLED] ?: true,
             preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE]
                 ?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
                 ?: AppLanguage.HINGLISH
@@ -41,6 +44,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setMuted(muted: Boolean) {
         context.dataStore.edit { it[Keys.IS_MUTED] = muted }
+    }
+
+    suspend fun setVoiceAnnouncerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.IS_VOICE_ANNOUNCER_ENABLED] = enabled }
     }
 
     suspend fun setPreferredLanguage(language: AppLanguage) {

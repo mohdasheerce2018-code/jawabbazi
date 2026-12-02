@@ -15,6 +15,7 @@ import com.example.data.local.QuestionEntity
 import com.example.data.local.QuestionType
 import com.example.data.local.QuestionWithAnswers
 import com.example.data.local.RoundFormat
+import com.example.data.local.RoundRecordEntity
 import com.example.data.local.StealBonusRule
 import com.example.data.local.SurveyAnswerEntity
 import com.example.data.local.TurnMode
@@ -34,9 +35,15 @@ data class MatchConfig(
     val language: AppLanguage,
     val selectedGroupIds: List<Long>,
     val totalRounds: Int,
+    val turnTimerSeconds: Int,
     val enableDoubleFinalRound: Boolean,
     val enableRapidFireFinale: Boolean,
     val players: List<NewPlayerSpec>
+)
+
+data class PoolAvailability(
+    val totalMatching: Int,
+    val unplayedMatching: Int
 )
 
 class JawabBaaziRepository(
@@ -46,6 +53,7 @@ class JawabBaaziRepository(
     val userSettings: Flow<UserSettings> = preferences.settingsFlow
     val groupsWithCounts: Flow<List<GroupWithCount>> = dao.observeGroupsWithCounts()
     val totalQuestionCount: Flow<Int> = dao.observeTotalQuestionCount()
+    val totalUnplayedCount: Flow<Int> = dao.observeTotalUnplayedCount()
     val activeMatch: Flow<MatchWithPlayers?> = dao.observeActiveMatch()
     val allMatches: Flow<List<MatchWithPlayers>> = dao.observeAllMatches()
 
@@ -55,20 +63,25 @@ class JawabBaaziRepository(
 
     suspend fun setDarkTheme(isDark: Boolean) = preferences.setDarkTheme(isDark)
     suspend fun setMuted(muted: Boolean) = preferences.setMuted(muted)
+    suspend fun setVoiceAnnouncerEnabled(enabled: Boolean) =
+        preferences.setVoiceAnnouncerEnabled(enabled)
     suspend fun setPreferredLanguage(language: AppLanguage) =
         preferences.setPreferredLanguage(language)
 
     fun observeQuestionsForGroup(groupId: Long): Flow<List<QuestionWithAnswers>> =
         dao.observeQuestionsByGroup(groupId)
 
-    fun observeAllQuestions(): Flow<List<QuestionWithAnswers>> =
-        dao.observeAllQuestionsWithAnswers()
-
     fun observeMatch(sessionId: Long): Flow<MatchWithPlayers?> =
         dao.observeMatchById(sessionId)
 
-    suspend fun getMatchOnce(sessionId: Long): MatchWithPlayers? =
-        dao.getMatchByIdOnce(sessionId)
+    fun observeRoundRecords(sessionId: Long): Flow<List<RoundRecordEntity>> =
+        dao.observeRoundRecords(sessionId)
+
+    suspend fun upsertRoundRecord(record: RoundRecordEntity) =
+        dao.upsertRoundRecord(record)
+
+    suspend fun getRoundRecordOnce(sessionId: Long, roundIndex: Int): RoundRecordEntity? =
+        dao.getRoundRecordOnce(sessionId, roundIndex)
 
     suspend fun getQuestionsByIds(ids: List<Long>): List<QuestionWithAnswers> {
         if (ids.isEmpty()) return emptyList()
@@ -76,41 +89,113 @@ class JawabBaaziRepository(
         return ids.mapNotNull { map[it] }
     }
 
-    suspend fun getMatchingQuestionsCount(
+    suspend fun getPoolAvailability(
         groupIds: List<Long>,
         language: AppLanguage,
         roundFormat: RoundFormat
-    ): Int {
-        if (groupIds.isEmpty()) return 0
-        val pool = dao.getQuestionsForGroupsAndLanguage(groupIds, language)
-        return filterByFormat(pool, roundFormat).size
+    ): PoolAvailability {
+        if (groupIds.isEmpty()) return PoolAvailability(0, 0)
+        val pool = filterByFormat(dao.getQuestionsForGroupsAndLanguage(groupIds, language), roundFormat)
+        return PoolAvailability(
+            totalMatching = pool.size,
+            unplayedMatching = pool.count { it.question.timesPlayed == 0 }
+        )
     }
 
+    /**
+     * Smart Non-Repeating Question Engine:
+     * 1. Strictly prioritizes UNPLAYED questions (timesPlayed == 0), shuffled randomly.
+     * 2. If unplayed questions run out, flags poolCycleReset = true and picks oldest-played (lastPlayedAt ASC).
+     * 3. Supports Full TV Episode Mix (Survey 1x -> Direct Q&A 1.5x -> Double Survey/Top-3 2x -> 60s Rapid-Fire 3x).
+     */
     suspend fun createNewMatch(config: MatchConfig): Long {
         val groupIds = config.selectedGroupIds.ifEmpty {
             dao.getAllGroupsOnce().map { it.id }
         }
-        val primaryPool = dao.getQuestionsForGroupsAndLanguage(groupIds, config.language)
-        val filtered = filterByFormat(primaryPool, config.roundFormat)
+        val allInScope = dao.getQuestionsForGroupsAndLanguage(groupIds, config.language)
+        val targetRounds = config.totalRounds.coerceAtLeast(1)
 
-        // Fallback if narrow filter had fewer questions than totalRounds
-        val combinedPool = if (filtered.size >= config.totalRounds) {
-            filtered.shuffled()
-        } else {
-            val extra = primaryPool.filter { q -> filtered.none { it.question.id == q.question.id } }.shuffled()
-            (filtered.shuffled() + extra)
+        var cycleResetTriggered = false
+        val pickedQuestions = mutableListOf<QuestionWithAnswers>()
+        val pickedMultipliers = mutableListOf<Double>()
+        val usedIds = mutableSetOf<Long>()
+
+        fun pickFromCandidates(candidates: List<QuestionWithAnswers>): QuestionWithAnswers? {
+            val available = candidates.filter { it.question.id !in usedIds }
+            if (available.isEmpty()) return null
+            val unplayed = available.filter { it.question.timesPlayed == 0 }
+            val chosen = if (unplayed.isNotEmpty()) {
+                unplayed.random()
+            } else {
+                cycleResetTriggered = true
+                available.sortedWith(
+                    compareBy<QuestionWithAnswers> { it.question.lastPlayedAt }
+                        .thenBy { it.question.timesPlayed }
+                ).first()
+            }
+            usedIds.add(chosen.question.id)
+            return chosen
         }
-        val selectedQuestions = combinedPool.take(config.totalRounds.coerceAtLeast(1))
-        val actualTotalRounds = selectedQuestions.size.coerceAtLeast(1)
 
-        // Pick up to 5 Rapid-Fire questions (preferring Direct Q&A or Survey from selected groups)
-        val usedIds = selectedQuestions.map { it.question.id }.toSet()
-        val rapidFireCandidates = primaryPool
-            .filter { it.question.id !in usedIds }
-            .sortedBy { if (it.question.type == QuestionType.DIRECT_QA) 0 else 1 }
-            .shuffled()
-            .ifEmpty { primaryPool.shuffled() }
-            .take(5)
+        if (config.roundFormat == RoundFormat.TV_EPISODE_MIX) {
+            val surveys = allInScope.filter { it.question.type == QuestionType.SURVEY }
+            val directs = allInScope.filter { it.question.type == QuestionType.DIRECT_QA }
+            val top3s = allInScope.filter { it.question.type == QuestionType.TOP3 }
+
+            for (roundIdx in 0 until targetRounds) {
+                val (preferredPool, multiplier) = when {
+                    roundIdx == 0 -> surveys to 1.0
+                    roundIdx == 1 -> directs to 1.5
+                    roundIdx == targetRounds - 1 -> (if (roundIdx % 2 == 0) top3s + surveys else surveys + top3s) to 2.0
+                    roundIdx % 3 == 0 -> surveys to 1.0
+                    roundIdx % 3 == 1 -> directs to 1.5
+                    else -> (top3s + surveys) to 2.0
+                }
+                val chosen = pickFromCandidates(preferredPool) ?: pickFromCandidates(allInScope)
+                if (chosen != null) {
+                    pickedQuestions.add(chosen)
+                    pickedMultipliers.add(multiplier)
+                }
+            }
+        } else {
+            val matching = filterByFormat(allInScope, config.roundFormat)
+            for (roundIdx in 0 until targetRounds) {
+                val chosen = pickFromCandidates(matching) ?: pickFromCandidates(allInScope)
+                if (chosen != null) {
+                    pickedQuestions.add(chosen)
+                    val mult = if (config.enableDoubleFinalRound && roundIdx == targetRounds - 1 && targetRounds > 1) {
+                        2.0
+                    } else {
+                        1.0
+                    }
+                    pickedMultipliers.add(mult)
+                }
+            }
+        }
+
+        val actualTotalRounds = pickedQuestions.size.coerceAtLeast(1)
+
+        // Pick 5 Rapid-Fire questions (unplayed prioritized, preferring Direct Q&A & Survey)
+        val rapidFirePicked = mutableListOf<QuestionWithAnswers>()
+        val rfOrderedPool = allInScope.sortedBy { if (it.question.type == QuestionType.DIRECT_QA) 0 else 1 }
+        repeat(5) {
+            val chosen = pickFromCandidates(rfOrderedPool)
+            if (chosen != null) rapidFirePicked.add(chosen)
+        }
+        val finalRapidFire = if (rapidFirePicked.isNotEmpty()) {
+            rapidFirePicked
+        } else {
+            allInScope.shuffled().take(5)
+        }
+
+        // Mark selected standard round questions as played right away so next session gets fresh questions
+        val now = System.currentTimeMillis()
+        val idsToMark = pickedQuestions.map { it.question.id }
+        if (idsToMark.isNotEmpty()) {
+            dao.markQuestionsPlayed(idsToMark, now)
+        }
+
+        val enableRapidFire = config.enableRapidFireFinale || config.roundFormat == RoundFormat.TV_EPISODE_MIX
 
         val session = MatchSessionEntity(
             mode = config.mode,
@@ -120,19 +205,25 @@ class JawabBaaziRepository(
             language = config.language,
             totalRounds = actualTotalRounds,
             currentRoundIndex = 0,
-            enableDoubleFinalRound = config.enableDoubleFinalRound,
-            enableRapidFireFinale = config.enableRapidFireFinale,
+            turnTimerSeconds = config.turnTimerSeconds,
+            enableDoubleFinalRound = config.enableDoubleFinalRound || config.roundFormat == RoundFormat.TV_EPISODE_MIX,
+            enableRapidFireFinale = enableRapidFire,
             isRapidFireActive = false,
             rapidFireQuestionIndex = 0,
             rapidFireSecondsLeft = 60,
             activePlayerIndex = 0,
+            originalControllingPlayerIndex = 0,
             strikes = 0,
             roundPot = 0,
             stealActive = false,
+            roundReadyToReveal = false,
             directAnswerRevealed = false,
+            tvSafeMode = false,
+            poolCycleReset = cycleResetTriggered,
             isCompleted = false,
-            questionIdsCsv = selectedQuestions.joinToString(",") { it.question.id.toString() },
-            rapidFireQuestionIdsCsv = rapidFireCandidates.joinToString(",") { it.question.id.toString() },
+            questionIdsCsv = pickedQuestions.joinToString(",") { it.question.id.toString() },
+            roundMultipliersCsv = pickedMultipliers.joinToString(",") { it.toString() },
+            rapidFireQuestionIdsCsv = finalRapidFire.joinToString(",") { it.question.id.toString() },
             revealedAnswerIdsCsv = "",
             playedTurnIndicesCsv = "0",
             selectedGroupIdsCsv = groupIds.joinToString(","),
@@ -147,7 +238,19 @@ class JawabBaaziRepository(
                 colorIndex = spec.colorIndex
             )
         }
-        return dao.createMatchWithPlayers(session, playerEntities)
+        val sessionId = dao.createMatchWithPlayers(session, playerEntities)
+
+        // Pre-seed RoundRecordEntity for Round 0
+        pickedQuestions.firstOrNull()?.let { firstQ ->
+            dao.upsertRoundRecord(
+                RoundRecordEntity(
+                    sessionId = sessionId,
+                    roundIndex = 0,
+                    questionId = firstQ.question.id
+                )
+            )
+        }
+        return sessionId
     }
 
     suspend fun createRematch(previousSessionId: Long): Long? {
@@ -163,6 +266,7 @@ class JawabBaaziRepository(
             language = prev.session.language,
             selectedGroupIds = groupIds,
             totalRounds = prev.session.totalRounds,
+            turnTimerSeconds = prev.session.turnTimerSeconds,
             enableDoubleFinalRound = prev.session.enableDoubleFinalRound,
             enableRapidFireFinale = prev.session.enableRapidFireFinale,
             players = prev.orderedPlayers.map { NewPlayerSpec(it.name, it.colorIndex) }
@@ -179,6 +283,10 @@ class JawabBaaziRepository(
     suspend fun updatePlayers(players: List<PlayerScoreEntity>) = dao.updatePlayers(players)
 
     suspend fun deleteMatch(sessionId: Long) = dao.deleteMatchById(sessionId)
+
+    suspend fun resetAllQuestionHistory() = dao.resetAllQuestionHistory()
+
+    suspend fun resetGroupQuestionHistory(groupId: Long) = dao.resetGroupQuestionHistory(groupId)
 
     // Custom Pack Studio operations
     suspend fun createCustomGroup(name: String, description: String, iconKey: String): Long {
@@ -206,7 +314,7 @@ class JawabBaaziRepository(
         promptText: String,
         directAnswer: String,
         basePoints: Int,
-        answers: List<Pair<String, Int>>
+        answers: List<Triple<String, Int, String>>
     ): Long {
         val entity = QuestionEntity(
             id = questionId,
@@ -217,12 +325,13 @@ class JawabBaaziRepository(
             directAnswer = directAnswer.trim(),
             basePoints = basePoints
         )
-        val answerEntities = answers.mapIndexed { idx, (text, pts) ->
+        val answerEntities = answers.mapIndexed { idx, (text, pts, hints) ->
             SurveyAnswerEntity(
                 questionId = questionId,
                 rank = idx + 1,
                 answerText = text.trim(),
-                points = pts
+                points = pts,
+                synonymHints = hints.trim()
             )
         }
         return dao.upsertQuestionWithAnswers(entity, answerEntities)
@@ -256,7 +365,7 @@ class JawabBaaziRepository(
                 promptText = q.promptText,
                 directAnswer = q.directAnswer,
                 basePoints = q.basePoints,
-                answers = q.answers
+                answers = q.answers.map { Triple(it.text, it.points, it.synonymHints) }
             )
         }
         return Result.success(groupId)
@@ -267,7 +376,7 @@ class JawabBaaziRepository(
         format: RoundFormat
     ): List<QuestionWithAnswers> {
         return when (format) {
-            RoundFormat.MIXED -> pool
+            RoundFormat.TV_EPISODE_MIX, RoundFormat.MIXED -> pool
             RoundFormat.SURVEY -> pool.filter { it.question.type == QuestionType.SURVEY }
             RoundFormat.DIRECT_QA -> pool.filter { it.question.type == QuestionType.DIRECT_QA }
             RoundFormat.TOP3 -> pool.filter { it.question.type == QuestionType.TOP3 }

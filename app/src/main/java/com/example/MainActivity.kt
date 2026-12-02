@@ -23,6 +23,7 @@ import com.example.ui.packs.PackStudioScreen
 import com.example.ui.packs.PackStudioViewModel
 import com.example.ui.podium.PodiumScreen
 import com.example.ui.podium.PodiumViewModel
+import com.example.ui.rules.RulesScreen
 import com.example.ui.setup.SetupScreen
 import com.example.ui.setup.SetupViewModel
 import com.example.ui.theme.JawabBaaziTheme
@@ -34,6 +35,7 @@ object JawabBaaziRoutes {
     const val PODIUM = "podium/{sessionId}"
     const val PACKS = "packs"
     const val HISTORY = "history"
+    const val RULES = "rules"
 
     fun setup(mode: GameMode) = "setup/${mode.name}"
     fun stage(sessionId: Long) = "stage/$sessionId"
@@ -79,7 +81,16 @@ fun JawabBaaziRoot(container: AppContainer) {
                     },
                     onOpenHistory = {
                         navController.navigate(JawabBaaziRoutes.HISTORY)
+                    },
+                    onOpenRules = {
+                        navController.navigate(JawabBaaziRoutes.RULES)
                     }
+                )
+            }
+
+            composable(JawabBaaziRoutes.RULES) {
+                RulesScreen(
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
@@ -98,6 +109,7 @@ fun JawabBaaziRoot(container: AppContainer) {
                 SetupScreen(
                     viewModel = setupViewModel,
                     onNavigateBack = { navController.popBackStack() },
+                    onOpenRules = { navController.navigate(JawabBaaziRoutes.RULES) },
                     onMatchLaunched = { sessionId ->
                         navController.navigate(JawabBaaziRoutes.stage(sessionId)) {
                             popUpTo(JawabBaaziRoutes.HOME) { inclusive = false }
@@ -116,15 +128,19 @@ fun JawabBaaziRoot(container: AppContainer) {
                     factory = GameStageViewModel.Factory(
                         sessionId = sessionId,
                         repository = container.repository,
-                        soundEngine = container.soundEngine
+                        soundEngine = container.soundEngine,
+                        voiceAnnouncer = container.voiceAnnouncer
                     )
                 )
                 GameStageScreen(
                     viewModel = stageViewModel,
                     isMuted = homeState.settings.isMuted,
+                    isVoiceEnabled = homeState.settings.isVoiceAnnouncerEnabled,
                     isDarkTheme = homeState.settings.isDarkTheme,
                     onToggleMute = homeViewModel::toggleMute,
+                    onToggleVoice = homeViewModel::toggleVoiceAnnouncer,
                     onToggleTheme = homeViewModel::toggleTheme,
+                    onOpenRules = { navController.navigate(JawabBaaziRoutes.RULES) },
                     onExitToHome = {
                         navController.popBackStack(JawabBaaziRoutes.HOME, inclusive = false)
                     },
@@ -146,7 +162,8 @@ fun JawabBaaziRoot(container: AppContainer) {
                     factory = PodiumViewModel.Factory(
                         sessionId = sessionId,
                         repository = container.repository,
-                        soundEngine = container.soundEngine
+                        soundEngine = container.soundEngine,
+                        voiceAnnouncer = container.voiceAnnouncer
                     )
                 )
                 PodiumScreen(

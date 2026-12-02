@@ -41,7 +41,7 @@ class JawabBaaziConverters {
 
     @TypeConverter
     fun toRoundFormat(value: String): RoundFormat =
-        runCatching { RoundFormat.valueOf(value) }.getOrDefault(RoundFormat.MIXED)
+        runCatching { RoundFormat.valueOf(value) }.getOrDefault(RoundFormat.TV_EPISODE_MIX)
 
     @TypeConverter
     fun fromStealBonusRule(value: StealBonusRule): String = value.name
@@ -57,9 +57,10 @@ class JawabBaaziConverters {
         QuestionEntity::class,
         SurveyAnswerEntity::class,
         MatchSessionEntity::class,
-        PlayerScoreEntity::class
+        PlayerScoreEntity::class,
+        RoundRecordEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(JawabBaaziConverters::class)
@@ -76,7 +77,10 @@ abstract class JawabBaaziDatabase : RoomDatabase() {
                     context.applicationContext,
                     JawabBaaziDatabase::class.java,
                     "jawabbaazi_offline.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

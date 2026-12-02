@@ -29,7 +29,11 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -43,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -92,6 +97,7 @@ fun PackStudioScreen(
 
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showResetHistoryConfirm by remember { mutableStateOf(false) }
     var editingQuestion by remember { mutableStateOf<QuestionWithAnswers?>(null) }
     var showAddQuestionDialog by remember { mutableStateOf(false) }
 
@@ -173,9 +179,9 @@ fun PackStudioScreen(
                         )
                         Text(
                             text = if (selectedGroup != null) {
-                                "${selectedQuestions.size} questions in pack"
+                                "Unplayed: ${selectedGroup.unplayedCount} / ${selectedGroup.questionCount}"
                             } else {
-                                "${groups.size} offline packs ready"
+                                "${groups.size} offline packs • Non-repeating deck"
                             },
                             style = MaterialTheme.typography.bodySmall.tabular(),
                             color = palette.textSecondary
@@ -184,6 +190,16 @@ fun PackStudioScreen(
                 },
                 actions = {
                     if (selectedGroup != null) {
+                        IconButton(
+                            onClick = { viewModel.resetGroupHistory(selectedGroup.group) },
+                            modifier = Modifier.testTag("reset_group_history_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Reset played history for this group",
+                                tint = palette.stageCyan
+                            )
+                        }
                         IconButton(
                             onClick = { viewModel.exportGroup(selectedGroup.group) },
                             modifier = Modifier.testTag("export_group_button")
@@ -195,6 +211,16 @@ fun PackStudioScreen(
                             )
                         }
                     } else {
+                        IconButton(
+                            onClick = { showResetHistoryConfirm = true },
+                            modifier = Modifier.testTag("reset_all_history_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Reset Question History",
+                                tint = palette.gold
+                            )
+                        }
                         IconButton(
                             onClick = { showImportDialog = true },
                             modifier = Modifier.testTag("import_pack_button")
@@ -239,7 +265,6 @@ fun PackStudioScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             if (selectedGroup == null) {
-                // Groups List Overview
                 val filteredGroups = remember(groups, searchQuery) {
                     val q = searchQuery.trim().lowercase()
                     if (q.isEmpty()) groups
@@ -273,33 +298,48 @@ fun PackStudioScreen(
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
                                 onClick = { showNewGroupDialog = true },
                                 border = BorderStroke(1.dp, palette.gold),
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
                                     .testTag("new_group_button")
                             ) {
-                                Icon(Icons.Rounded.Add, null, tint = palette.gold, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("New Group", color = palette.gold)
+                                Icon(Icons.Rounded.Add, null, tint = palette.gold, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("New Group", color = palette.gold, style = MaterialTheme.typography.labelMedium)
                             }
                             OutlinedButton(
                                 onClick = { showImportDialog = true },
                                 border = BorderStroke(1.dp, palette.stageCyan),
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
                                     .testTag("import_json_button")
                             ) {
-                                Icon(Icons.Rounded.FileUpload, null, tint = palette.stageCyan, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Import JSON", color = palette.stageCyan)
+                                Icon(Icons.Rounded.FileUpload, null, tint = palette.stageCyan, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Import JSON", color = palette.stageCyan, style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = { showResetHistoryConfirm = true },
+                                border = BorderStroke(1.dp, palette.cardBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .testTag("reset_history_cta")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Reset", color = palette.textPrimary, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -316,7 +356,6 @@ fun PackStudioScreen(
                     item { Spacer(modifier = Modifier.height(72.dp)) }
                 }
             } else {
-                // Selected Group Questions Drill-Down
                 val filteredQuestions = remember(selectedQuestions, searchQuery, languageFilter) {
                     val q = searchQuery.trim().lowercase()
                     selectedQuestions.filter { qwa ->
@@ -392,6 +431,41 @@ fun PackStudioScreen(
                 }
             }
         }
+    }
+
+    if (showResetHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetHistoryConfirm = false },
+            containerColor = palette.cardSurface,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textPrimary,
+            title = { Text("Reset Question History?") },
+            text = {
+                Text(
+                    "This marks all questions across every category as unplayed so they enter a fresh non-repeating cycle.",
+                    color = palette.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetHistoryConfirm = false
+                        viewModel.resetAllHistory()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.gold,
+                        contentColor = palette.onGold
+                    )
+                ) {
+                    Text("Reset All")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetHistoryConfirm = false }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            }
+        )
     }
 
     if (showNewGroupDialog) {
@@ -513,12 +587,15 @@ private fun GroupStudioCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BroadcastPillBadge(
-                        text = "${groupWithCount.questionCount} TOTAL",
-                        containerColor = palette.elevatedSurface,
-                        contentColor = palette.textPrimary
+                        text = "REMAINING UNPLAYED: ${groupWithCount.unplayedCount} / ${groupWithCount.questionCount}",
+                        containerColor = if (groupWithCount.unplayedCount > 0) palette.emeraldContainer else palette.goldContainer,
+                        contentColor = if (groupWithCount.unplayedCount > 0) palette.emerald else palette.gold
                     )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BroadcastPillBadge(
                         text = "${groupWithCount.hinglishCount} HINGLISH",
                         containerColor = palette.stageCyanContainer,
@@ -526,8 +603,8 @@ private fun GroupStudioCard(
                     )
                     BroadcastPillBadge(
                         text = "${groupWithCount.englishCount} ENG",
-                        containerColor = palette.emeraldContainer,
-                        contentColor = palette.emerald
+                        containerColor = palette.elevatedSurface,
+                        contentColor = palette.textPrimary
                     )
                 }
             }
@@ -583,6 +660,11 @@ private fun QuestionStudioCard(
                     text = q.language.label.uppercase(),
                     containerColor = palette.stageCyanContainer,
                     contentColor = palette.stageCyan
+                )
+                BroadcastPillBadge(
+                    text = if (q.timesPlayed == 0) "UNPLAYED" else "PLAYED ${q.timesPlayed}X",
+                    containerColor = if (q.timesPlayed == 0) palette.emeraldContainer else palette.elevatedSurface,
+                    contentColor = if (q.timesPlayed == 0) palette.emerald else palette.textSecondary
                 )
             }
             Row {

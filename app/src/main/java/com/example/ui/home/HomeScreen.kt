@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DarkMode
@@ -32,8 +33,10 @@ import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VoiceOverOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,7 +55,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,7 +73,8 @@ fun HomeScreen(
     onSelectMode: (GameMode) -> Unit,
     onResumeMatch: (Long) -> Unit,
     onOpenPackStudio: () -> Unit,
-    onOpenHistory: () -> Unit
+    onOpenHistory: () -> Unit,
+    onOpenRules: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = JawabBaaziTokens.palette
@@ -119,9 +122,13 @@ fun HomeScreen(
                     HomeBroadcastHeader(
                         isDarkTheme = state.settings.isDarkTheme,
                         isMuted = state.settings.isMuted,
+                        isVoiceEnabled = state.settings.isVoiceAnnouncerEnabled,
                         language = state.settings.preferredLanguage,
+                        unplayedCount = state.totalUnplayedQuestions,
+                        totalCount = state.totalQuestions,
                         onToggleTheme = viewModel::toggleTheme,
                         onToggleMute = viewModel::toggleMute,
+                        onToggleVoice = viewModel::toggleVoiceAnnouncer,
                         onToggleLanguage = {
                             val next = if (state.settings.preferredLanguage == AppLanguage.HINGLISH) {
                                 AppLanguage.ENGLISH
@@ -155,7 +162,7 @@ fun HomeScreen(
                 item {
                     GameModeCard(
                         title = "Individual Showdown",
-                        subtitle = "Every player competes for their own score with live Turn Spotlight, Pass-to-Steal, and Random Spin.",
+                        subtitle = "2-12 players with Turn Spotlight, Full TV Episode Mix, Pass-to-Steal, and Random Spin.",
                         badgeText = "2-12 PLAYERS",
                         icon = Icons.Rounded.Groups,
                         accentColor = palette.gold,
@@ -168,7 +175,7 @@ fun HomeScreen(
                 item {
                     GameModeCard(
                         title = "Solo Challenge",
-                        subtitle = "Play-along Top-3 Rank Challenge (up to 500 pts) and Timed Solo Survey Quiz with streak tracking.",
+                        subtitle = "Play-along Top-3 Rank Challenge (up to 500 pts) and Timed Solo Survey Quiz with streaks.",
                         badgeText = "1 PLAYER",
                         icon = Icons.Rounded.Person,
                         accentColor = palette.stageCyan,
@@ -193,7 +200,7 @@ fun HomeScreen(
 
                 item {
                     Text(
-                        text = "STUDIO TOOLS & ARCHIVE",
+                        text = "STUDIO TOOLS & HOST GUIDE",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary,
                         modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
@@ -207,8 +214,8 @@ fun HomeScreen(
                     ) {
                         StudioToolCard(
                             title = "Question Groups",
-                            stat = "${state.totalQuestions} Qs in ${state.totalGroups} Packs",
-                            subtitle = "Browse, create & JSON share",
+                            stat = "Unplayed: ${state.totalUnplayedQuestions}/${state.totalQuestions}",
+                            subtitle = "${state.totalGroups} packs • Custom & JSON",
                             icon = Icons.Rounded.LibraryBooks,
                             accentColor = palette.gold,
                             modifier = Modifier
@@ -219,7 +226,7 @@ fun HomeScreen(
                         StudioToolCard(
                             title = "Match History",
                             stat = "${state.completedMatchesCount} Completed",
-                            subtitle = "Podiums & past scores",
+                            subtitle = "Podiums & saved matches",
                             icon = Icons.Rounded.History,
                             accentColor = palette.stageCyan,
                             modifier = Modifier
@@ -227,6 +234,55 @@ fun HomeScreen(
                                 .testTag("open_history_card"),
                             onClick = onOpenHistory
                         )
+                    }
+                }
+
+                item {
+                    StageCard(
+                        onClick = onOpenRules,
+                        borderColor = palette.cardBorder,
+                        contentPadding = PaddingValues(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_rules_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(palette.emerald.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                    contentDescription = null,
+                                    tint = palette.emerald,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "How to Play & Game Rules",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = "TV Episode Mix, Steal rules, Host Sheet, TV-Safe Lock & Multipliers",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Open rules",
+                                tint = palette.emerald,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
@@ -242,9 +298,13 @@ fun HomeScreen(
 private fun HomeBroadcastHeader(
     isDarkTheme: Boolean,
     isMuted: Boolean,
+    isVoiceEnabled: Boolean,
     language: AppLanguage,
+    unplayedCount: Int,
+    totalCount: Int,
     onToggleTheme: () -> Unit,
     onToggleMute: () -> Unit,
+    onToggleVoice: () -> Unit,
     onToggleLanguage: () -> Unit
 ) {
     val palette = JawabBaaziTokens.palette
@@ -261,7 +321,7 @@ private fun HomeBroadcastHeader(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = palette.goldContainer,
-                    border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.6f))
+                    border = BorderStroke(1.5.dp, palette.gold.copy(alpha = 0.8f))
                 ) {
                     Box(
                         modifier = Modifier.size(44.dp),
@@ -290,7 +350,14 @@ private fun HomeBroadcastHeader(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StudioActionIconButton(
+                    icon = if (isVoiceEnabled) Icons.Rounded.RecordVoiceOver else Icons.Rounded.VoiceOverOff,
+                    contentDescription = if (isVoiceEnabled) "Disable Voice Announcer" else "Enable Voice Announcer",
+                    tint = if (isVoiceEnabled) palette.stageCyan else palette.textSecondary,
+                    onClick = onToggleVoice,
+                    modifier = Modifier.testTag("home_voice_toggle_button")
+                )
                 StudioActionIconButton(
                     icon = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = if (isMuted) "Unmute Sound Effects" else "Mute Sound Effects",
@@ -330,11 +397,18 @@ private fun HomeBroadcastHeader(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Offline Broadcast Deck",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
+                    Column {
+                        Text(
+                            text = "Offline Broadcast Deck",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Fresh unplayed pool: $unplayedCount / $totalCount",
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = palette.textSecondary
+                        )
+                    }
                 }
                 BroadcastPillBadge(
                     text = "LANG: ${language.label.uppercase()}",

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -33,9 +34,11 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +84,7 @@ import com.example.ui.theme.tabular
 fun SetupScreen(
     viewModel: SetupViewModel,
     onNavigateBack: () -> Unit,
+    onOpenRules: () -> Unit,
     onMatchLaunched: (Long) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -118,9 +122,21 @@ fun SetupScreen(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = if (state.step == 1) "Step 1 of 2 — Roster & Turn Engine" else "Step 2 of 2 — Groups & Rules",
+                            text = if (state.step == 1) "Step 1 of 2 — Roster & Turn Engine" else "Step 2 of 2 — Show Format, Groups & Timer",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onOpenRules,
+                        modifier = Modifier.testTag("setup_rules_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                            contentDescription = "Game Rules",
+                            tint = palette.gold
                         )
                     }
                 }
@@ -159,7 +175,7 @@ fun SetupScreen(
                                     .testTag("setup_next_step_button")
                             ) {
                                 Text(
-                                    text = "Next: Groups & Rules",
+                                    text = "Next: Show Format & Groups",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -246,7 +262,7 @@ fun SetupScreen(
                                     color = palette.textSecondary
                                 )
                                 Text(
-                                    text = "Tap any avatar badge to change color",
+                                    text = "Tap any avatar badge to cycle color",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary
                                 )
@@ -310,7 +326,7 @@ fun SetupScreen(
                         }
                     }
                 } else {
-                    // STEP 2: Groups & Rules
+                    // STEP 2: Show Format, Language, Per-Turn Timer, Groups & Rules
                     state.errorMessage?.let { error ->
                         item {
                             StageCard(
@@ -331,7 +347,97 @@ fun SetupScreen(
                     item {
                         StageCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = "QUESTION LANGUAGE",
+                                text = "SHOW FORMAT",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Flagship Featured TV Episode Mix Option
+                            val isTvMix = state.roundFormat == RoundFormat.TV_EPISODE_MIX
+                            Surface(
+                                onClick = { viewModel.setRoundFormat(RoundFormat.TV_EPISODE_MIX) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isTvMix) palette.goldContainer.copy(alpha = 0.65f) else palette.elevatedSurface,
+                                border = BorderStroke(
+                                    width = if (isTvMix) 1.5.dp else 1.dp,
+                                    color = if (isTvMix) palette.gold else palette.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("format_chip_tv_episode_mix")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LiveTv,
+                                        contentDescription = null,
+                                        tint = if (isTvMix) palette.gold else palette.textSecondary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Full TV Episode Mix",
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.textPrimary
+                                            )
+                                            BroadcastPillBadge(
+                                                text = "BROADCAST",
+                                                containerColor = palette.gold,
+                                                contentColor = palette.onGold
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "R1: Survey (1x) -> R2: Direct Q&A (1.5x) -> R3: Double/Top-3 (2x) -> 60s Finale (3x)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary
+                                        )
+                                    }
+                                    if (isTvMix) {
+                                        Icon(Icons.Rounded.Check, null, tint = palette.gold)
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    RoundFormat.MIXED,
+                                    RoundFormat.SURVEY,
+                                    RoundFormat.DIRECT_QA,
+                                    RoundFormat.TOP3
+                                ).forEach { format ->
+                                    val selected = state.roundFormat == format
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { viewModel.setRoundFormat(format) },
+                                        label = { Text(format.label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.goldContainer,
+                                            selectedLabelColor = palette.gold
+                                        ),
+                                        modifier = Modifier.testTag("format_chip_${format.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        StageCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "LANGUAGE & PER-TURN TIMER",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.textSecondary
                             )
@@ -361,32 +467,45 @@ fun SetupScreen(
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    item {
-                        StageCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "ROUND FORMAT",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Timer,
+                                    contentDescription = null,
+                                    tint = palette.gold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Per-Turn Countdown Timer",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                RoundFormat.entries.forEach { format ->
-                                    val selected = state.roundFormat == format
+                                listOf(0 to "Off", 15 to "15s", 30 to "30s", 45 to "45s").forEach { (sec, label) ->
+                                    val selected = state.turnTimerSeconds == sec
                                     FilterChip(
                                         selected = selected,
-                                        onClick = { viewModel.setRoundFormat(format) },
-                                        label = { Text(format.label) },
+                                        onClick = { viewModel.setTurnTimerSeconds(sec) },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge.tabular()
+                                            )
+                                        },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = palette.goldContainer,
                                             selectedLabelColor = palette.gold
                                         ),
-                                        modifier = Modifier.testTag("format_chip_${format.name.lowercase()}")
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("timer_chip_$sec")
                                     )
                                 }
                             }
@@ -407,9 +526,9 @@ fun SetupScreen(
                                         color = palette.textSecondary
                                     )
                                     Text(
-                                        text = "${state.availableQuestionCount} matching questions ready",
+                                        text = "Unplayed: ${state.unplayedQuestionCount} / ${state.availableQuestionCount} matching",
                                         style = MaterialTheme.typography.labelSmall.tabular(),
-                                        color = if (state.availableQuestionCount > 0) palette.emerald else palette.crimson
+                                        color = if (state.unplayedQuestionCount > 0) palette.emerald else palette.gold
                                     )
                                 }
                                 Row {
@@ -471,7 +590,7 @@ fun SetupScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             RuleToggleRow(
                                 title = "2x Final Round Multiplier",
-                                subtitle = "Double all tile and trivia points on the final standard round.",
+                                subtitle = "Double all points on the final standard round.",
                                 checked = state.enableDoubleFinalRound,
                                 onCheckedChange = viewModel::setDoubleFinalRound,
                                 testTag = "toggle_double_final"
@@ -479,7 +598,11 @@ fun SetupScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             RuleToggleRow(
                                 title = "60-Second Rapid-Fire Finale",
-                                subtitle = "Finish the match with a 5-question 60s countdown blitz.",
+                                subtitle = if (state.roundFormat == RoundFormat.TV_EPISODE_MIX) {
+                                    "Included automatically at 3x points in Full TV Episode Mix."
+                                } else {
+                                    "Finish the match with a 5-question 60s countdown blitz."
+                                },
                                 checked = state.enableRapidFireFinale,
                                 onCheckedChange = viewModel::setRapidFireFinale,
                                 testTag = "toggle_rapid_fire"
@@ -504,7 +627,7 @@ private fun StepIndicatorRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        listOf(1 to "1. Players & Turns", 2 to "2. Groups & Rules").forEach { (step, title) ->
+        listOf(1 to "1. Players & Turns", 2 to "2. Format & Groups").forEach { (step, title) ->
             val active = currentStep == step
             Surface(
                 onClick = { onSelectStep(step) },
@@ -775,7 +898,7 @@ private fun GroupSelectionItem(
                     }
                 }
                 Text(
-                    text = "$countForLang ${selectedLanguage.label} Qs (${groupWithCount.questionCount} total)",
+                    text = "Remaining Unplayed: ${groupWithCount.unplayedCount} / ${groupWithCount.questionCount} • $countForLang ${selectedLanguage.label}",
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = palette.textSecondary
                 )

@@ -31,6 +31,7 @@ enum class TurnMode(val label: String) {
 }
 
 enum class RoundFormat(val label: String) {
+    TV_EPISODE_MIX("Full TV Episode Mix"),
     MIXED("Mixed Rounds"),
     SURVEY("Survey Flip-Board"),
     DIRECT_QA("Direct Q&A"),
@@ -61,7 +62,7 @@ data class CategoryGroupEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("groupId"), Index("type"), Index("language")]
+    indices = [Index("groupId"), Index("type"), Index("language"), Index("timesPlayed")]
 )
 data class QuestionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -70,7 +71,9 @@ data class QuestionEntity(
     val language: AppLanguage,
     val promptText: String,
     val directAnswer: String = "",
-    val basePoints: Int = 100
+    val basePoints: Int = 100,
+    val timesPlayed: Int = 0,
+    val lastPlayedAt: Long = 0L
 )
 
 @Entity(
@@ -90,7 +93,8 @@ data class SurveyAnswerEntity(
     val questionId: Long,
     val rank: Int,
     val answerText: String,
-    val points: Int
+    val points: Int,
+    val synonymHints: String = ""
 )
 
 @Entity(tableName = "match_sessions")
@@ -103,18 +107,24 @@ data class MatchSessionEntity(
     val language: AppLanguage,
     val totalRounds: Int,
     val currentRoundIndex: Int = 0,
+    val turnTimerSeconds: Int = 0, // 0 = Off, else 15 / 30 / 45
     val enableDoubleFinalRound: Boolean = true,
     val enableRapidFireFinale: Boolean = false,
     val isRapidFireActive: Boolean = false,
     val rapidFireQuestionIndex: Int = 0,
     val rapidFireSecondsLeft: Int = 60,
     val activePlayerIndex: Int = 0,
+    val originalControllingPlayerIndex: Int = 0,
     val strikes: Int = 0,
     val roundPot: Int = 0,
     val stealActive: Boolean = false,
+    val roundReadyToReveal: Boolean = false,
     val directAnswerRevealed: Boolean = false,
+    val tvSafeMode: Boolean = false,
+    val poolCycleReset: Boolean = false,
     val isCompleted: Boolean = false,
     val questionIdsCsv: String = "",
+    val roundMultipliersCsv: String = "",
     val rapidFireQuestionIdsCsv: String = "",
     val revealedAnswerIdsCsv: String = "",
     val playedTurnIndicesCsv: String = "",
@@ -150,6 +160,33 @@ data class PlayerScoreEntity(
     val correctCount: Int = 0
 )
 
+/**
+ * Tracks per-round state & point earners so the Host can step backward/forward
+ * via the Round Navigator to inspect revealed vs missed answers and round point earners.
+ */
+@Entity(
+    tableName = "round_records",
+    foreignKeys = [
+        ForeignKey(
+            entity = MatchSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("sessionId"), Index(value = ["sessionId", "roundIndex"], unique = true)]
+)
+data class RoundRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val roundIndex: Int,
+    val questionId: Long,
+    val revealedAnswerIdsCsv: String = "",
+    val awardLogCsv: String = "", // Format: "PlayerName:+35|Other:+20"
+    val strikes: Int = 0,
+    val isFinished: Boolean = false
+)
+
 data class QuestionWithAnswers(
     @Embedded val question: QuestionEntity,
     @Relation(
@@ -165,6 +202,7 @@ data class QuestionWithAnswers(
 data class GroupWithCount(
     @Embedded val group: CategoryGroupEntity,
     val questionCount: Int,
+    val unplayedCount: Int,
     val hinglishCount: Int,
     val englishCount: Int
 )

@@ -3,6 +3,12 @@ package com.example.data.local
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class ImportedAnswer(
+    val text: String,
+    val points: Int,
+    val synonymHints: String = ""
+)
+
 data class ImportedPack(
     val groupName: String,
     val description: String,
@@ -16,7 +22,7 @@ data class ImportedQuestion(
     val promptText: String,
     val directAnswer: String,
     val basePoints: Int,
-    val answers: List<Pair<String, Int>>
+    val answers: List<ImportedAnswer>
 )
 
 object PackJsonSerializer {
@@ -26,7 +32,7 @@ object PackJsonSerializer {
         questions: List<QuestionWithAnswers>
     ): String {
         val root = JSONObject().apply {
-            put("format", "jawabbaazi_pack_v1")
+            put("format", "jawabbaazi_pack_v2")
             put("groupName", group.name)
             put("description", group.description)
             put("iconKey", group.iconKey)
@@ -45,6 +51,9 @@ object PackJsonSerializer {
                                 put("rank", ans.rank)
                                 put("answerText", ans.answerText)
                                 put("points", ans.points)
+                                if (ans.synonymHints.isNotBlank()) {
+                                    put("synonymHints", ans.synonymHints)
+                                }
                             }
                         )
                     }
@@ -80,15 +89,16 @@ object PackJsonSerializer {
             val directAnswer = qObj.optString("directAnswer", "").trim()
             val basePoints = qObj.optInt("basePoints", 100).coerceIn(10, 500)
 
-            val answersList = mutableListOf<Pair<String, Int>>()
+            val answersList = mutableListOf<ImportedAnswer>()
             val ansArray = qObj.optJSONArray("answers")
             if (ansArray != null) {
                 for (j in 0 until ansArray.length()) {
                     val aObj = ansArray.getJSONObject(j)
                     val text = aObj.optString("answerText", "").trim()
                     val pts = aObj.optInt("points", 15).coerceIn(1, 500)
+                    val hints = aObj.optString("synonymHints", "").trim()
                     if (text.isNotEmpty()) {
-                        answersList.add(text to pts)
+                        answersList.add(ImportedAnswer(text, pts, hints))
                     }
                 }
             }

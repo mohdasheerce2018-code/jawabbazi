@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.audio.SoundEngine
+import com.example.audio.VoiceAnnouncer
 import com.example.data.local.MatchWithPlayers
 import com.example.data.local.PlayerScoreEntity
 import com.example.data.repository.JawabBaaziRepository
@@ -28,7 +29,8 @@ data class PodiumUiState(
 class PodiumViewModel(
     private val sessionId: Long,
     private val repository: JawabBaaziRepository,
-    private val soundEngine: SoundEngine
+    private val soundEngine: SoundEngine,
+    private val voiceAnnouncer: VoiceAnnouncer
 ) : ViewModel() {
 
     private var fanfarePlayed = false
@@ -38,6 +40,15 @@ class PodiumViewModel(
             if (match != null && !fanfarePlayed) {
                 fanfarePlayed = true
                 soundEngine.playFanfare()
+                val winner = match.rankedPlayers.firstOrNull()
+                if (winner != null) {
+                    voiceAnnouncer.announcePodiumWinner(
+                        winnerName = winner.name,
+                        winnerScore = winner.score,
+                        isSolo = match.players.size == 1,
+                        language = match.session.language
+                    )
+                }
             }
             PodiumUiState(
                 match = match,
@@ -49,6 +60,17 @@ class PodiumViewModel(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = PodiumUiState()
         )
+
+    fun announceWinnerAgain() {
+        val match = uiState.value.match ?: return
+        val winner = match.rankedPlayers.firstOrNull() ?: return
+        voiceAnnouncer.announcePodiumWinner(
+            winnerName = winner.name,
+            winnerScore = winner.score,
+            isSolo = match.players.size == 1,
+            language = match.session.language
+        )
+    }
 
     fun createRematch(onCreated: (Long) -> Unit) {
         viewModelScope.launch {
@@ -99,14 +121,20 @@ class PodiumViewModel(
         return awards
     }
 
+    override fun onCleared() {
+        voiceAnnouncer.stop()
+        super.onCleared()
+    }
+
     class Factory(
         private val sessionId: Long,
         private val repository: JawabBaaziRepository,
-        private val soundEngine: SoundEngine
+        private val soundEngine: SoundEngine,
+        private val voiceAnnouncer: VoiceAnnouncer
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return PodiumViewModel(sessionId, repository, soundEngine) as T
+            return PodiumViewModel(sessionId, repository, soundEngine, voiceAnnouncer) as T
         }
     }
 }

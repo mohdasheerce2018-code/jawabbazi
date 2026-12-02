@@ -18,6 +18,7 @@ data class HomeUiState(
     val activeMatch: MatchWithPlayers? = null,
     val totalGroups: Int = 0,
     val totalQuestions: Int = 0,
+    val totalUnplayedQuestions: Int = 0,
     val completedMatchesCount: Int = 0
 )
 
@@ -25,19 +26,32 @@ class HomeViewModel(
     private val repository: JawabBaaziRepository
 ) : ViewModel() {
 
+    private val baseStatsFlow = combine(
+        repository.groupsWithCounts,
+        repository.totalQuestionCount,
+        repository.totalUnplayedCount,
+        repository.allMatches
+    ) { groups, qCount, unplayedCount, matches ->
+        QuadStats(
+            totalGroups = groups.size,
+            totalQuestions = qCount,
+            totalUnplayed = unplayedCount,
+            completedMatches = matches.count { it.session.isCompleted }
+        )
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         repository.userSettings,
         repository.activeMatch,
-        repository.groupsWithCounts,
-        repository.totalQuestionCount,
-        repository.allMatches
-    ) { settings, activeMatch, groups, qCount, matches ->
+        baseStatsFlow
+    ) { settings, activeMatch, stats ->
         HomeUiState(
             settings = settings,
             activeMatch = activeMatch,
-            totalGroups = groups.size,
-            totalQuestions = qCount,
-            completedMatchesCount = matches.count { it.session.isCompleted }
+            totalGroups = stats.totalGroups,
+            totalQuestions = stats.totalQuestions,
+            totalUnplayedQuestions = stats.totalUnplayed,
+            completedMatchesCount = stats.completedMatches
         )
     }.stateIn(
         scope = viewModelScope,
@@ -64,6 +78,12 @@ class HomeViewModel(
         }
     }
 
+    fun toggleVoiceAnnouncer() {
+        viewModelScope.launch {
+            repository.setVoiceAnnouncerEnabled(!uiState.value.settings.isVoiceAnnouncerEnabled)
+        }
+    }
+
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
             repository.setPreferredLanguage(language)
@@ -75,6 +95,13 @@ class HomeViewModel(
             repository.deleteMatch(sessionId)
         }
     }
+
+    private data class QuadStats(
+        val totalGroups: Int,
+        val totalQuestions: Int,
+        val totalUnplayed: Int,
+        val completedMatches: Int
+    )
 
     class Factory(private val repository: JawabBaaziRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

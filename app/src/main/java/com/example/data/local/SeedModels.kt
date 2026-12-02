@@ -1,5 +1,11 @@
 package com.example.data.local
 
+data class SeedAnswerSpec(
+    val text: String,
+    val points: Int,
+    val synonymHints: String
+)
+
 data class SeedGroupSpec(
     val name: String,
     val description: String,
@@ -13,13 +19,13 @@ data class SeedQuestionSpec(
     val promptText: String,
     val directAnswer: String = "",
     val basePoints: Int = 100,
-    val answers: List<Pair<String, Int>> = emptyList()
+    val answers: List<SeedAnswerSpec> = emptyList()
 )
 
 object DatabaseSeeder {
     suspend fun seedIfEmpty(dao: JawabBaaziDao) {
         if (dao.getGroupCount() > 0) return
-        val allGroups = SeedQuestionsPart1.groups + SeedQuestionsPart2.groups
+        val allGroups = SeedQuestionsPart1.groups + SeedQuestionsPart2.groups + SeedQuestionsPart3.groups
         for (groupSpec in allGroups) {
             val groupId = dao.insertGroup(
                 CategoryGroupEntity(
@@ -37,17 +43,20 @@ object DatabaseSeeder {
                         language = qSpec.language,
                         promptText = qSpec.promptText,
                         directAnswer = qSpec.directAnswer,
-                        basePoints = qSpec.basePoints
+                        basePoints = qSpec.basePoints,
+                        timesPlayed = 0,
+                        lastPlayedAt = 0L
                     )
                 )
                 if (qSpec.answers.isNotEmpty()) {
                     dao.insertSurveyAnswers(
-                        qSpec.answers.mapIndexed { idx, (text, pts) ->
+                        qSpec.answers.mapIndexed { idx, ans ->
                             SurveyAnswerEntity(
                                 questionId = qId,
                                 rank = idx + 1,
-                                answerText = text,
-                                points = pts
+                                answerText = ans.text,
+                                points = ans.points,
+                                synonymHints = ans.synonymHints
                             )
                         }
                     )

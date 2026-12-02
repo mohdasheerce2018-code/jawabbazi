@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -160,7 +159,7 @@ fun QuestionEditorDialog(
         promptText: String,
         directAnswer: String,
         basePoints: Int,
-        answers: List<Pair<String, Int>>
+        answers: List<Triple<String, Int, String>>
     ) -> Unit
 ) {
     val palette = JawabBaaziTokens.palette
@@ -171,22 +170,22 @@ fun QuestionEditorDialog(
     var basePointsText by remember { mutableStateOf((initial?.question?.basePoints ?: 100).toString()) }
 
     val answerRows = remember {
-        mutableStateListOf<Pair<String, String>>().apply {
+        mutableStateListOf<Triple<String, String, String>>().apply {
             if (initial != null && initial.sortedAnswers.isNotEmpty()) {
-                initial.sortedAnswers.forEach { add(it.answerText to it.points.toString()) }
+                initial.sortedAnswers.forEach { add(Triple(it.answerText, it.points.toString(), it.synonymHints)) }
             } else {
-                add("" to "35")
-                add("" to "25")
-                add("" to "20")
-                add("" to "12")
-                add("" to "8")
+                add(Triple("", "35", ""))
+                add(Triple("", "25", ""))
+                add(Triple("", "18", ""))
+                add(Triple("", "13", ""))
+                add(Triple("", "9", ""))
             }
         }
     }
 
-    val validRankedAnswers = answerRows.mapNotNull { (text, pts) ->
+    val validRankedAnswers = answerRows.mapNotNull { (text, pts, hints) ->
         val clean = text.trim()
-        if (clean.isEmpty()) null else clean to (pts.toIntOrNull()?.coerceIn(1, 500) ?: 15)
+        if (clean.isEmpty()) null else Triple(clean, pts.toIntOrNull()?.coerceIn(1, 500) ?: 15, hints.trim())
     }
     val totalSurveyPoints = validRankedAnswers.sumOf { it.second }
     val canSave = promptText.trim().isNotEmpty() && (
@@ -288,7 +287,7 @@ fun QuestionEditorDialog(
                             color = palette.gold
                         )
                         if (answerRows.size < 7) {
-                            TextButton(onClick = { answerRows.add("" to "10") }) {
+                            TextButton(onClick = { answerRows.add(Triple("", "10", "")) }) {
                                 Icon(Icons.Rounded.Add, null, Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Row")
@@ -296,44 +295,62 @@ fun QuestionEditorDialog(
                         }
                     }
 
-                    answerRows.forEachIndexed { idx, pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = pair.first,
-                                onValueChange = { newText -> answerRows[idx] = newText to pair.second },
-                                label = { Text("#${idx + 1} Answer") },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("editor_answer_text_$idx")
-                            )
-                            OutlinedTextField(
-                                value = pair.second,
-                                onValueChange = { newPts ->
-                                    answerRows[idx] = pair.first to newPts.filter { it.isDigit() }.take(3)
-                                },
-                                label = { Text("Pts") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.width(68.dp)
-                            )
-                            if (answerRows.size > 3) {
-                                IconButton(
-                                    onClick = { answerRows.removeAt(idx) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Remove answer row",
-                                        tint = palette.crimson,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                    answerRows.forEachIndexed { idx, triple ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = triple.first,
+                                    onValueChange = { newText ->
+                                        answerRows[idx] = Triple(newText, triple.second, triple.third)
+                                    },
+                                    label = { Text("#${idx + 1} Answer") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("editor_answer_text_$idx")
+                                )
+                                OutlinedTextField(
+                                    value = triple.second,
+                                    onValueChange = { newPts ->
+                                        answerRows[idx] = Triple(
+                                            triple.first,
+                                            newPts.filter { it.isDigit() }.take(3),
+                                            triple.third
+                                        )
+                                    },
+                                    label = { Text("Pts") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.width(68.dp)
+                                )
+                                if (answerRows.size > 3) {
+                                    IconButton(
+                                        onClick = { answerRows.removeAt(idx) },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Remove answer row",
+                                            tint = palette.crimson,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
+                            OutlinedTextField(
+                                value = triple.third,
+                                onValueChange = { newHint ->
+                                    answerRows[idx] = Triple(triple.first, triple.second, newHint)
+                                },
+                                label = { Text("Host Synonym Hints (optional)") },
+                                placeholder = { Text("e.g. Tea / Bed Tea / Morning Chai") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }

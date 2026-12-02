@@ -12,11 +12,12 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface JawabBaaziDao {
 
-    // Category Groups
+    // Category Groups with total & unplayed counts
     @Query(
         """
         SELECT cg.*,
             COUNT(q.id) AS questionCount,
+            SUM(CASE WHEN q.timesPlayed = 0 THEN 1 ELSE 0 END) AS unplayedCount,
             SUM(CASE WHEN q.language = 'HINGLISH' THEN 1 ELSE 0 END) AS hinglishCount,
             SUM(CASE WHEN q.language = 'ENGLISH' THEN 1 ELSE 0 END) AS englishCount
         FROM category_groups cg
@@ -71,6 +72,18 @@ interface JawabBaaziDao {
 
     @Query("SELECT COUNT(*) FROM questions")
     fun observeTotalQuestionCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM questions WHERE timesPlayed = 0")
+    fun observeTotalUnplayedCount(): Flow<Int>
+
+    @Query("UPDATE questions SET timesPlayed = timesPlayed + 1, lastPlayedAt = :playedAt WHERE id IN (:questionIds)")
+    suspend fun markQuestionsPlayed(questionIds: List<Long>, playedAt: Long)
+
+    @Query("UPDATE questions SET timesPlayed = 0, lastPlayedAt = 0")
+    suspend fun resetAllQuestionHistory()
+
+    @Query("UPDATE questions SET timesPlayed = 0, lastPlayedAt = 0 WHERE groupId = :groupId")
+    suspend fun resetGroupQuestionHistory(groupId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuestion(question: QuestionEntity): Long
@@ -139,6 +152,16 @@ interface JawabBaaziDao {
 
     @Update
     suspend fun updatePlayers(players: List<PlayerScoreEntity>)
+
+    // Per-round records for Round Navigator & Answer Review
+    @Query("SELECT * FROM round_records WHERE sessionId = :sessionId ORDER BY roundIndex ASC")
+    fun observeRoundRecords(sessionId: Long): Flow<List<RoundRecordEntity>>
+
+    @Query("SELECT * FROM round_records WHERE sessionId = :sessionId AND roundIndex = :roundIndex LIMIT 1")
+    suspend fun getRoundRecordOnce(sessionId: Long, roundIndex: Int): RoundRecordEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoundRecord(record: RoundRecordEntity): Long
 
     @Transaction
     suspend fun createMatchWithPlayers(
