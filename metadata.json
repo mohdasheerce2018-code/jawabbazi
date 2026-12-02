@@ -1,0 +1,6 @@
+{
+  "name": "JawabBaazi",
+  "description": "Har Baari, Asli Maza — Host-first offline Indian game show for 1 to 12+ players with Survey Flip-Boards, Direct Q&A, Top-3 Rank Challenge, Rapid-Fire Finale, and Custom Pack Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

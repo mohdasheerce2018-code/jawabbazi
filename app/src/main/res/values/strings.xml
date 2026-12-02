@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">JawabBaazi</string>
+    <string name="app_tagline">Har Baari, Asli Maza</string>
+    <string name="mode_individual_title">Individual Showdown</string>
+    <string name="mode_individual_subtitle">2 to 12 players competing head-to-head with live turn spotlight</string>
+    <string name="mode_solo_title">Solo Challenge</string>
+    <string name="mode_solo_subtitle">Top-3 Rank Challenge and Timed Solo Survey with streak tracking</string>
+    <string name="mode_team_title">Team Clash</string>
+    <string name="mode_team_subtitle">2 to 4 teams with 3 strikes, round pot, steal chance, and rapid-fire</string>
+    <string name="nav_question_groups">Question Groups</string>
+    <string name="nav_pack_studio">Pack Studio</string>
+    <string name="nav_match_history">Match History</string>
+    <string name="action_resume_match">Resume Match</string>
+    <string name="action_launch_stage">Launch Stage</string>
+    <string name="action_host_peek">Host Peek</string>
+    <string name="action_next_turn">Next Turn</string>
+    <string name="action_pass_steal">Pass / Steal</string>
+    <string name="action_strike">Strike</string>
+    <string name="action_spin_player">Spin Player</string>
+    <string name="action_rematch">Rematch</string>
+    <string name="action_new_game">New Game</string>
+</resources>
